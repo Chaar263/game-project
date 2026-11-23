@@ -1,4 +1,8 @@
 extends CharacterBody2D
+## 玩家：基础移动 + 跳跃 + 钩锁状态机
+## 钩锁四态：NORMAL（自由）→ FIRING（钩爪飞行）→ PULLING（被拉向墙）→ PINNED（钉在墙上）
+
+signal respawned          # 被尖刺扎回出生点时发出，供关卡统计失误
 
 # ===== 基础移动参数 =====
 const SPEED = 300.0            # 水平速度
@@ -8,7 +12,7 @@ const JUMP_BUFFER = 0.1        # 预输入：落地前 0.1 秒按的跳会在落
 
 # ===== 钩锁参数（手感旋钮都在这里）=====
 const HOOK_SPEED = 900.0       # 钩爪飞行速度
-const HOOK_MAX_DIST = 260.0    # 最大射程，超过程度自动收回
+const HOOK_MAX_DIST = 260.0    # 最大射程，超出自动收回
 const PULL_SPEED = 700.0       # 被拉向锚点的速度
 const ARRIVE_DIST = 14.0       # 距锚点多近算「到达墙面」
 const PIN_GAP = 9.0            # 钉墙时身体离墙面的距离
@@ -18,6 +22,7 @@ const ACTION_LEFT := "move_left"
 const ACTION_RIGHT := "move_right"
 const ACTION_JUMP := "jump"
 const ACTION_HOOK := "hook"
+const ACTION_CANCEL := "hook_cancel"
 
 # 钩锁状态机
 enum State { NORMAL, FIRING, PULLING, PINNED }
@@ -28,6 +33,12 @@ var coyote := 0.0
 var jump_buffer := 0.0
 var facing := 1.0
 var spawn := Vector2.ZERO
+
+## 关卡在 READY / 结算阶段把它设为 true，玩家就完全不动
+var frozen := false
+
+## 调试 / 自动测试用：设成一个世界坐标，出钩就朝它而不是朝鼠标（Vector2.INF = 用鼠标）
+var debug_aim := Vector2.INF
 
 # 钩锁数据（全部为世界坐标）
 var hook_tip := Vector2.ZERO      # 钩爪当前位置
@@ -51,15 +62,17 @@ func _ready() -> void:
 	spawn = position
 	_ensure_actions()
 
-	# 绳索
+	# 绳索（全屏画在世界层，所以挂在父节点上）
 	rope = Line2D.new()
 	rope.width = 2.0
 	rope.default_color = Color(0.94, 0.71, 0.16)
+	rope.z_index = 5
 	get_parent().call_deferred("add_child", rope)
 
 	# 钩爪头
 	hook_sprite = Sprite2D.new()
 	hook_sprite.texture = preload("res://sprites/hook.png")
+	hook_sprite.z_index = 6
 	get_parent().call_deferred("add_child", hook_sprite)
 
 	# 射线：只检测第 2 物理层（可钩墙）
@@ -79,12 +92,11 @@ func _ensure_actions() -> void:
 	_bind(ACTION_RIGHT, [KEY_D, KEY_RIGHT])
 	_bind(ACTION_JUMP, [KEY_SPACE, KEY_W, KEY_UP])
 	_bind(ACTION_HOOK, [KEY_J])
+	_bind(ACTION_CANCEL, [KEY_S])
 
-	# 鼠标左键同样可以出钩
-	var mouse_ev := InputEventMouseButton.new()
-	mouse_ev.button_index = MOUSE_BUTTON_LEFT
-	if not InputMap.action_has_event(ACTION_HOOK, mouse_ev):
-		InputMap.action_add_event(ACTION_HOOK, mouse_ev)
+	# 鼠标：左键出钩、右键取消
+	_bind_mouse(ACTION_HOOK, MOUSE_BUTTON_LEFT)
+	_bind_mouse(ACTION_CANCEL, MOUSE_BUTTON_RIGHT)
 
 
 func _bind(action: String, keys: Array) -> void:
@@ -99,7 +111,20 @@ func _bind(action: String, keys: Array) -> void:
 			InputMap.action_add_event(action, ev)
 
 
+func _bind_mouse(action: String, button: int) -> void:
+	if not InputMap.has_action(action):
+		InputMap.add_action(action)
+	var ev := InputEventMouseButton.new()
+	ev.button_index = button
+	if not InputMap.action_has_event(action, ev):
+		InputMap.action_add_event(action, ev)
+
+
 func _physics_process(delta: float) -> void:
+	if frozen:
+		velocity = Vector2.ZERO
+		return
+
 	jump_buffer = max(jump_buffer - delta, 0.0)
 
 	# 【出钩】任何时候按 J / 左键 = 解除当前钩锁状态并重新朝鼠标出钩
@@ -107,10 +132,15 @@ func _physics_process(delta: float) -> void:
 	if Input.is_action_just_pressed(ACTION_HOOK):
 		_fire()
 
+	# 【取消】右键 / S：立刻松钩
+	# 飞行中撤销、拉拽中松脱、钉墙时脱离墙面往下掉
+	if Input.is_action_just_pressed(ACTION_CANCEL):
+		_cancel()
+
 	match state:
 		State.PINNED:
 			# 钉在墙上：重力关闭、位置锁定、绳索保留
-			# A/D 只改变朝向，不改变位置；真正解锁靠下一次出钩
+			# A/D 只改变朝向，不改变位置；真正解锁靠下一次出钩或取消
 			velocity = Vector2.ZERO
 			var d := Input.get_axis(ACTION_LEFT, ACTION_RIGHT)
 			if abs(d) > 0.0:
@@ -161,13 +191,27 @@ func _physics_process(delta: float) -> void:
 # ===== 出钩：方向由鼠标位置决定 =====
 func _fire() -> void:
 	state = State.FIRING
-	var aim := get_global_mouse_position() - _hook_origin()
+	var aim_point := get_global_mouse_position() if debug_aim == Vector2.INF else debug_aim
+	var aim := aim_point - _hook_origin()
 	if aim.length() < 4.0:              # 光标正好压在身上时，退化为面朝方向
 		aim = Vector2(facing, 0.0)
 	hook_dir = aim.normalized()
 	hook_start = _hook_origin()
 	hook_tip = hook_start
 	hook_sprite.visible = true
+
+
+# ===== 取消出钩：右键 / S =====
+func _cancel() -> void:
+	if state == State.NORMAL:
+		return
+	var was_pinned := state == State.PINNED
+	state = State.NORMAL
+	if was_pinned:
+		velocity = Vector2(0.0, 60.0)   # 松钩后自然下落
+	else:
+		velocity *= 0.35                # 拉拽中取消：削掉大部分冲量，但不硬停
+	_update_rope()
 
 
 # ===== 钩爪飞行：用一小段射线逐帧推进，避免穿墙 =====
@@ -210,11 +254,14 @@ func _pin() -> void:
 	pinned_pos = anchor + wall_n * PIN_GAP
 	position = pinned_pos
 	velocity = Vector2.ZERO
-	_face(1.0 if wall_n.x < 0.0 else -1.0)   # 面朝墙面，绳从胸口自然出发
+	# 面朝墙面：绳从胸口指向墙，视觉上更自然
+	_face(-1.0 if wall_n.x > 0.0 else 1.0)
 
 
 # ===== 绳索 / 钩爪视觉 =====
 func _update_rope() -> void:
+	if rope == null or hook_sprite == null:
+		return
 	if state == State.NORMAL:
 		if rope.points.size() > 0:
 			rope.points = PackedVector2Array()
@@ -237,6 +284,7 @@ func respawn() -> void:
 	coyote = 0.0
 	jump_buffer = 0.0
 	_update_rope()
+	respawned.emit()
 
 
 func _face(dir: float) -> void:

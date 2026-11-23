@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="游戏项目1"
-run/main_scene="res://node_2d.tscn"
+run/main_scene="res://levels/level_01.tscn"
 config/features=PackedStringArray("4.0", "Mobile")
 config/icon="res://icon.svg"
 

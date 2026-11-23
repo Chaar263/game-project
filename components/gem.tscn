@@ -4,9 +4,11 @@
 [ext_resource type="Script" path="res://components/gem.gd" id="2_script"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_gem"]
-size = Vector2(10, 10)
+size = Vector2(14, 14)
 
-[node name="Gem" type="Area2D"]
+[node name="Gem" type="Area2D" groups=["gem"]]
+collision_layer = 0
+collision_mask = 1
 script = ExtResource("2_script")
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="."]
