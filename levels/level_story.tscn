@@ -1,0 +1,19 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://story.gd" id="1_story"]
+[ext_resource type="PackedScene" path="res://player.tscn" id="2_player"]
+[ext_resource type="PackedScene" path="res://ui/hud.tscn" id="3_hud"]
+[ext_resource type="PackedScene" path="res://boss/dragon.tscn" id="4_dragon"]
+
+[node name="StoryLevel" type="Node2D"]
+script = ExtResource("1_story")
+
+[node name="World" type="Node2D" parent="."]
+
+[node name="Player" parent="." instance=ExtResource("2_player")]
+position = Vector2(160, 148)
+
+[node name="Dragon" parent="." instance=ExtResource("4_dragon")]
+position = Vector2(160, -1310)
+
+[node name="HUD" parent="." instance=ExtResource("3_hud")]

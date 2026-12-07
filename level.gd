@@ -70,6 +70,9 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.physical_keycode == KEY_R:
 			again = true
+		elif event.physical_keycode == KEY_T:
+			get_tree().change_scene_to_file("res://ui/title.tscn")
+			return
 	if event.is_action_pressed("ui_accept"):
 		again = true
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:

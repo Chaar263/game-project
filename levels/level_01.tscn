@@ -1,4 +1,4 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=8 format=3 uid="uid://ccrheo2xeg0u4"]
 
 [ext_resource type="Script" path="res://level.gd" id="1_level"]
 [ext_resource type="PackedScene" path="res://player.tscn" id="2_player"]
@@ -12,7 +12,6 @@
 script = ExtResource("1_level")
 level_title = "竖井试炼"
 par_time = 20.0
-camera_bounds = Rect2i(0, -320, 320, 500)
 
 [node name="World" type="Node2D" parent="."]
 
@@ -42,13 +41,13 @@ position = Vector2(166, 152)
 position = Vector2(182, 152)
 
 [node name="Gem1" parent="World" instance=ExtResource("7_gem")]
-position = Vector2(140, 96)
+position = Vector2(196, 75)
 
 [node name="Gem2" parent="World" instance=ExtResource("7_gem")]
-position = Vector2(140, -16)
+position = Vector2(77, -13)
 
 [node name="Gem3" parent="World" instance=ExtResource("7_gem")]
-position = Vector2(140, -112)
+position = Vector2(203, -82)
 
 [node name="Player" parent="." instance=ExtResource("2_player")]
 position = Vector2(60, 130)

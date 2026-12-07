@@ -10,8 +10,8 @@ config_version=5
 
 [application]
 
-config/name="游戏项目1"
-run/main_scene="res://levels/level_01.tscn"
+config/name="deviltower"
+run/main_scene="res://ui/title.tscn"
 config/features=PackedStringArray("4.0", "Mobile")
 config/icon="res://icon.svg"
 
@@ -27,3 +27,7 @@ window/stretch/mode="viewport"
 
 renderer/rendering_method="mobile"
 textures/canvas_textures/default_texture_filter=0
+
+[autoload]
+
+Sfx="*res://audio/sfx.gd"

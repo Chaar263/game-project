@@ -1,7 +1,7 @@
 [gd_scene load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://player.gd" id="1_script"]
-[ext_resource type="Texture2D" path="res://sprites/player.png" id="2_tex"]
+[ext_resource type="Texture2D" path="res://sprites/knight_sheet.png" id="2_tex"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_player"]
 size = Vector2(12, 24)
@@ -16,6 +16,8 @@ shape = SubResource("RectangleShape2D_player")
 
 [node name="Sprite2D" type="Sprite2D" parent="."]
 texture = ExtResource("2_tex")
+region_enabled = true
+region_rect = Rect2(0, 0, 16, 24)
 
 [node name="Camera2D" type="Camera2D" parent="."]
 position_smoothing_enabled = false
