@@ -18,6 +18,7 @@ func setup(x: float, ground_y: float) -> void:
 
 
 func _ready() -> void:
+	add_to_group("slam")
 	player = get_tree().get_first_node_in_group("player")
 
 	warn = ColorRect.new()

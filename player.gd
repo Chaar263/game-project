@@ -45,6 +45,12 @@ const ATTACK_CD := 0.30
 const ATTACK_DAMAGE := 1
 const ATTACK_REACH := 26.0
 
+# ===== 碰撞层 =====
+# 层1：墙 / 地面 / BOSS 房地面；层5（值16）：剧情模式的随机落脚平台。
+# 钩锁飞行与拉拽期间摘掉层5，避免被悬浮平台挡在半空。
+const MASK_FULL := 1 | 16
+const MASK_HOOK := 1
+
 # ===== 输入 =====
 const ACTION_LEFT := "move_left"
 const ACTION_RIGHT := "move_right"
@@ -73,6 +79,9 @@ var frozen := false
 
 ## 自动测试 / AI 用：设成世界坐标后出钩朝它而不是朝鼠标
 var debug_aim := Vector2.INF
+
+var pull_stuck := 0.0
+var pull_last_dist := INF
 
 var hook_tip := Vector2.ZERO
 var hook_start := Vector2.ZERO
@@ -168,6 +177,10 @@ func sfx(n: String, db: float = 0.0) -> void:
 # 主循环
 # ---------------------------------------------------------------
 func _physics_process(delta: float) -> void:
+	var want_mask: int = MASK_HOOK if (state == State.FIRING or state == State.PULLING) else MASK_FULL
+	if collision_mask != want_mask:
+		collision_mask = want_mask
+
 	invuln = max(invuln - delta, 0.0)
 	attack_cd = max(attack_cd - delta, 0.0)
 	jump_buffer = max(jump_buffer - delta, 0.0)
@@ -205,14 +218,25 @@ func _physics_process(delta: float) -> void:
 
 		State.PULLING:
 			var to_anchor := anchor - position
+			var d := to_anchor.length()
 			velocity = to_anchor.normalized() * PULL_SPEED
 			if abs(velocity.x) > 1.0:
 				_face(1.0 if velocity.x > 0.0 else -1.0)
 			move_and_slide()
-			if to_anchor.length() < ARRIVE_DIST:
+			if d < ARRIVE_DIST:
 				_pin()
-			elif is_on_wall() and to_anchor.length() < 60.0:
+			elif is_on_wall() and d < 60.0:
 				_pin()
+			elif abs(d - pull_last_dist) < 0.5:
+				# 被地形挡住拉不动：不要永久卡在 PULLING，就地钉住。
+				# 玩家仍可立刻二次出钩或按 S 取消，操作不会僵死。
+				pull_stuck += delta
+				if pull_stuck > 0.35:
+					pull_stuck = 0.0
+					_pin()
+			else:
+				pull_stuck = 0.0
+			pull_last_dist = d
 
 		_:
 			# NORMAL / FIRING：身体照常跑跳，钩爪飞行途中仍可操作
@@ -326,6 +350,8 @@ func _update_hook_flight(delta: float) -> void:
 		if abs(n.x) > 0.7:              # 垂直墙面 → 拉过去
 			anchor = hook_tip
 			state = State.PULLING
+			pull_stuck = 0.0
+			pull_last_dist = INF
 		else:                            # 地面 / 天花板 → 收回
 			state = State.NORMAL
 		return
